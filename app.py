@@ -3,8 +3,8 @@ app.py
 한국(K Market) 및 미국(US Market) 증시 ETF 수익률 비교 대시보드
 - 시장 선택: K Market, US Market
 - 배율 선택: 3X, 2X, 1X(디폴트), -1X, -2X, -3X, 전체
-- 15개 필수 컬럼 및 거래대금 기준 상위 100개 순위
-- 7대 기간(1W, 2W, 1M, 3M, 6M, 1Y, 3Y) 수익률 스마트 정렬 필터
+- 16개 필수 컬럼 및 거래대금 기준 상위 100개 순위
+- 8대 기간(1D, 1W, 2W, 1M, 3M, 6M, 1Y, 3Y) 수익률 스마트 정렬 필터
 - 서식 적용 엑셀(.xlsx) 다운로드
 - 종목별 상세 정보 및 4대 시각화 인터랙티브 차트 (이동평균, 구간수익률, 벤치마크 비교, MDD 리스크)
 """
@@ -441,6 +441,7 @@ with st.sidebar:
 
     sort_options = [
         "거래대금 높은순 (기본)",
+        "1D(%) 수익률 높은순",
         "1W(%) 수익률 높은순",
         "2W(%) 수익률 높은순",
         "1M(%) 수익률 높은순",
@@ -536,6 +537,7 @@ if search_keyword.strip():
 # 5) 정렬 기준 적용 (기본: 거래대금 높은순, 사이드바 정렬 옵션 지원)
 sort_map = {
     "거래대금 높은순 (기본)": ("거래대금", False),
+    "1D(%) 수익률 높은순": ("1D(%)", False),
     "1W(%) 수익률 높은순": ("1W(%)", False),
     "2W(%) 수익률 높은순": ("2W(%)", False),
     "1M(%) 수익률 높은순": ("1M(%)", False),
@@ -700,11 +702,11 @@ else:
     price_format = "$%,.2f"
     trade_val_format = "$%,.0f"
 
-# 15개 요구 항목 정의
+# 16개 요구 항목 정의
 table_columns = [
     "순위", "코드/티커", "종목명", "시장", "배율",
     "현재가", "거래량", "거래대금",
-    "1W(%)", "2W(%)", "1M(%)", "3M(%)", "6M(%)", "1Y(%)", "3Y(%)"
+    "1D(%)", "1W(%)", "2W(%)", "1M(%)", "3M(%)", "6M(%)", "1Y(%)", "3Y(%)"
 ]
 
 # st.column_config 헤더 오름차순/내림차순 토글 및 서식 완벽 지원
@@ -717,6 +719,7 @@ column_config = {
     "현재가": st.column_config.NumberColumn("현재가", format=price_format, width="small"),
     "거래량": st.column_config.NumberColumn("거래량", format="%,.0f", width="small"),
     "거래대금": st.column_config.NumberColumn("거래대금", format=trade_val_format, width="small"),
+    "1D(%)": st.column_config.NumberColumn("1D(%)", format="%+.2f%%", width="small"),
     "1W(%)": st.column_config.NumberColumn("1W(%)", format="%+.2f%%", width="small"),
     "2W(%)": st.column_config.NumberColumn("2W(%)", format="%+.2f%%", width="small"),
     "1M(%)": st.column_config.NumberColumn("1M(%)", format="%+.2f%%", width="small"),

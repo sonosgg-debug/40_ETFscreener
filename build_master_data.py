@@ -1,7 +1,7 @@
 """
 build_master_data.py
 한국(K Market) 및 미국(US Market) 증시 ETF 유니버스의 전 배율(3X, 2X, 1X, -1X, -2X, -3X)
-전일 종가 기준 현재가, 거래량, 거래대금 및 7대 기간(1W, 2W, 1M, 3M, 6M, 1Y, 3Y) 수익률을 수집/계산하여
+전일 종가 기준 현재가, 거래량, 거래대금 및 8대 기간(1D, 1W, 2W, 1M, 3M, 6M, 1Y, 3Y) 수익률을 수집/계산하여
 etf_master_data.csv 및 cache/ 디렉토리에 마스터 데이터를 구축하는 스크립트.
 """
 
@@ -80,8 +80,9 @@ def classify_kr_leverage(name: str) -> str:
 
 def compute_period_returns(series_close: pd.Series):
     """
-    시계열 종가 시리즈로부터 1W, 2W, 1M, 3M, 6M, 1Y, 3Y 수익률(%) 산출
+    시계열 종가 시리즈로부터 1D, 1W, 2W, 1M, 3M, 6M, 1Y, 3Y 수익률(%) 산출
     영업일 기준 매핑:
+    - 1D: 1거래일 전 (-2 위치)
     - 1W: 5거래일 전 (-6 위치)
     - 2W: 10거래일 전 (-11 위치)
     - 1M: 21거래일 전 (-22 위치)
@@ -91,7 +92,7 @@ def compute_period_returns(series_close: pd.Series):
     - 3Y: 756거래일 전 (-757 위치)
     """
     if series_close is None or len(series_close) < 2:
-        return {k: np.nan for k in ['1W(%)', '2W(%)', '1M(%)', '3M(%)', '6M(%)', '1Y(%)', '3Y(%)']}
+        return {k: np.nan for k in ['1D(%)', '1W(%)', '2W(%)', '1M(%)', '3M(%)', '6M(%)', '1Y(%)', '3Y(%)']}
 
     p_curr = float(series_close.iloc[-1])
     n = len(series_close)
@@ -104,6 +105,7 @@ def compute_period_returns(series_close: pd.Series):
         return np.nan
 
     return {
+        '1D(%)': calc_ret(1),
         '1W(%)': calc_ret(5),
         '2W(%)': calc_ret(10),
         '1M(%)': calc_ret(21),
@@ -175,6 +177,7 @@ def build_kr_market_data(target_date: str = None):
             '거래량': quant,
             '거래대금': trade_val_won,
             '시가총액': mcap_won,
+            '1D_api': float(it.get('changeRate', np.nan) or np.nan),
             '3M_api': float(it.get('threeMonthEarnRate', np.nan) or np.nan)
         })
 
@@ -230,6 +233,7 @@ def build_kr_market_data(target_date: str = None):
             vol_p = r['prev_vol'] if r['prev_vol'] > 0 else row['거래량']
             val_p = row['거래대금'] if row['거래대금'] > 0 else float(curr_p * vol_p)
             rets = r['returns']
+            ret_1d = rets['1D(%)']
             ret_1w = rets['1W(%)']
             ret_2w = rets['2W(%)']
             ret_1m = rets['1M(%)']
@@ -241,6 +245,7 @@ def build_kr_market_data(target_date: str = None):
             curr_p = row['현재가']
             vol_p = row['거래량']
             val_p = row['거래대금']
+            ret_1d = row['1D_api'] if pd.notna(row['1D_api']) else np.nan
             ret_1w = np.nan
             ret_2w = np.nan
             ret_1m = np.nan
@@ -257,6 +262,7 @@ def build_kr_market_data(target_date: str = None):
             '현재가': curr_p,
             '거래량': vol_p,
             '거래대금': val_p,
+            '1D(%)': ret_1d,
             '1W(%)': ret_1w,
             '2W(%)': ret_2w,
             '1M(%)': ret_1m,
@@ -507,6 +513,7 @@ def build_us_market_data(target_date: str = None):
             '현재가': curr_price,
             '거래량': curr_volume,
             '거래대금': trade_val_usd,
+            '1D(%)': rets['1D(%)'],
             '1W(%)': rets['1W(%)'],
             '2W(%)': rets['2W(%)'],
             '1M(%)': rets['1M(%)'],
@@ -552,10 +559,10 @@ def main():
 
     df_master = pd.concat([df_kr, df_us], ignore_index=True)
 
-    # 컬럼 순서 고정 (요구사항 15개 항목 일치)
+    # 컬럼 순서 고정 (요구사항 16개 항목 일치)
     final_cols = [
         '순위', '코드/티커', '종목명', '시장', '배율', '현재가', '거래량', '거래대금',
-        '1W(%)', '2W(%)', '1M(%)', '3M(%)', '6M(%)', '1Y(%)', '3Y(%)'
+        '1D(%)', '1W(%)', '2W(%)', '1M(%)', '3M(%)', '6M(%)', '1Y(%)', '3Y(%)'
     ]
     df_master = df_master[final_cols].copy()
 

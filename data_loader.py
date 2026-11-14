@@ -286,6 +286,16 @@ def get_fallback_data_date(market: str = 'ANY') -> str:
     return "이전"
 
 
+def _ensure_1d_col(df: pd.DataFrame) -> pd.DataFrame:
+    if df is not None and not df.empty and '1D(%)' not in df.columns:
+        if '거래대금' in df.columns:
+            loc = df.columns.get_loc('거래대금') + 1
+            df.insert(loc, '1D(%)', np.nan)
+        else:
+            df['1D(%)'] = np.nan
+    return df
+
+
 def load_etf_data(force_refresh=False):
     """
     K Market 및 US Market 전체 ETF 데이터를 로드합니다.
@@ -306,7 +316,7 @@ def load_etf_data(force_refresh=False):
         try:
             df = pd.read_csv(cache_path, dtype={'코드/티커': str}, encoding='utf-8-sig')
             if not df.empty and len(df) >= 100:
-                return df, target_date, False
+                return _ensure_1d_col(df), target_date, False
         except Exception as e:
             print(f"[data_loader] 당일 캐시 로드 오류: {e}")
 
@@ -324,7 +334,7 @@ def load_etf_data(force_refresh=False):
                         df.to_csv(cache_path, index=False, encoding='utf-8-sig')
                 except Exception:
                     pass
-                return df, master_date, is_fallback
+                return _ensure_1d_col(df), master_date, is_fallback
         except Exception as e:
             print(f"[data_loader] 마스터 파일 로드 실패: {e}")
 
@@ -344,7 +354,7 @@ def load_etf_data(force_refresh=False):
             df = pd.read_csv(cache_path, dtype={'코드/티커': str}, encoding='utf-8-sig')
             if not df.empty and len(df) >= 100:
                 cleanup_old_caches(keep_count=5)
-                return df, target_date, False
+                return _ensure_1d_col(df), target_date, False
         except Exception as e:
             print(f"[data_loader] 새로 생성된 캐시 로드 실패: {e}")
 
@@ -355,7 +365,7 @@ def load_etf_data(force_refresh=False):
         try:
             df = pd.read_csv(MASTER_FILE, dtype={'코드/티커': str}, encoding='utf-8-sig')
             if not df.empty and len(df) >= 100:
-                return df, fallback_date, True
+                return _ensure_1d_col(df), fallback_date, True
         except Exception as e:
             print(f"[data_loader] Fallback 마스터 파일 로드 실패: {e}")
 
@@ -493,7 +503,7 @@ def create_excel_download(df_input: pd.DataFrame, market: str, leverage: str = "
 
     # 1. 상단 타이틀 행 추가
     title_text = f"한국 및 미국 증시 ETF 수익률 비교 리포트 - [{market} | 배율: {leverage}]"
-    ws.merge_cells("A1:O1")
+    ws.merge_cells("A1:P1")
     title_cell = ws["A1"]
     title_cell.value = title_text
     title_cell.font = Font(name="Malgun Gothic", size=14, bold=True, color="FFFFFF")
@@ -503,7 +513,7 @@ def create_excel_download(df_input: pd.DataFrame, market: str, leverage: str = "
 
     # 2. 메타 정보 행 추가
     meta_text = f"생성일시: {datetime.datetime.now(KST).strftime('%Y-%m-%d %H:%M')} | 기준: 전일 종가 기준 | 정렬 디폴트: 거래대금 상위순"
-    ws.merge_cells("A2:O2")
+    ws.merge_cells("A2:P2")
     meta_cell = ws["A2"]
     meta_cell.value = meta_text
     meta_cell.font = Font(name="Malgun Gothic", size=9, italic=True, color="64748B")
@@ -545,7 +555,7 @@ def create_excel_download(df_input: pd.DataFrame, market: str, leverage: str = "
     pos_font = Font(name="Malgun Gothic", size=9, color="DC2626") # 양수: 빨간색
     neg_font = Font(name="Malgun Gothic", size=9, color="2563EB") # 음수: 파란색
 
-    return_cols = {'1W(%)', '2W(%)', '1M(%)', '3M(%)', '6M(%)', '1Y(%)', '3Y(%)'}
+    return_cols = {'1D(%)', '1W(%)', '2W(%)', '1M(%)', '3M(%)', '6M(%)', '1Y(%)', '3Y(%)'}
 
     for row_idx, row_data in enumerate(df_input.itertuples(index=False), 5):
         ws.row_dimensions[row_idx].height = 22
@@ -639,6 +649,13 @@ def create_excel_download(df_input: pd.DataFrame, market: str, leverage: str = "
                 effective_len = len(val_str) + (korean_count * 0.8)
                 max_len = max(max_len, effective_len)
         ws.column_dimensions[col_letter].width = max(max_len + 4, 11)
+
+    # I열부터 P열(수익률 컬럼: 1D, 1W, 2W, 1M, 3M, 6M, 1Y, 3Y)의 열 너비를 9로 축소
+    for cl in ['I', 'J', 'K', 'L', 'M', 'N', 'O', 'P']:
+        ws.column_dimensions[cl].width = 9
+    for col_idx, h in enumerate(headers, 1):
+        if h in return_cols:
+            ws.column_dimensions[get_column_letter(col_idx)].width = 9
 
     # 7. 바이너리 스트림 반환
     buffer = io.BytesIO()
