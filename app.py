@@ -368,7 +368,7 @@ with st.sidebar:
                 <span>⚙️</span> 시장/필터 설정
             </div>
             <div style='font-size: 0.82rem; color: #94a3b8; margin-top: 4px; line-height: 1.4;'>
-                조회 시장(한/미)과 레버리지/인버스 배율을 설정합니다.
+                서버 캐시 DB 및 KIS 공용 토큰 기반 ETF 스크리닝 조건을 설정합니다.
             </div>
         </div>
         <hr style='border: 0; height: 1px; background-color: #334155; margin: 10px 0 16px 0;'>
