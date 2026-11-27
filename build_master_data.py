@@ -47,7 +47,8 @@ from data_loader import (
     is_us_trading_day,
     is_any_market_trading_day,
     KRX_HOLIDAYS,
-    US_HOLIDAYS
+    US_HOLIDAYS,
+    fetch_kr_history_naver
 )
 
 
@@ -198,14 +199,18 @@ def build_kr_market_data(target_date: str = None):
 
     def fetch_kr_history(code):
         try:
-            df_hist = fdr.DataReader(code, start_date)
+            # 1순위: 네이버 fchart 직결 초고속 수집
+            df_hist = fetch_kr_history_naver(code, count=780)
+            if df_hist is None or df_hist.empty or len(df_hist) < 2:
+                if fdr is not None:
+                    df_hist = fdr.DataReader(code, start_date)
             if df_hist is not None and not df_hist.empty:
                 # 서버 타임존(UTC 등)과 무관하게, 명확한 기준일(target_date) 이하의 데이터만 정확히 슬라이싱
                 df_target = df_hist.loc[:target_date]
 
                 if len(df_target) >= 2:
                     p_close = float(df_target['Close'].iloc[-1])
-                    p_vol = int(df_target['Volume'].iloc[-1])
+                    p_vol = int(df_target['Volume'].iloc[-1]) if 'Volume' in df_target.columns else 0
                     rets = compute_period_returns(df_target['Close'])
                     return code, {
                         'prev_close': p_close,

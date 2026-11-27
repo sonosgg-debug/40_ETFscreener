@@ -8,8 +8,10 @@ import os
 import io
 import re
 import json
+import sqlite3
 import importlib
 import datetime
+import xml.etree.ElementTree as et
 KST = datetime.timezone(datetime.timedelta(hours=9))
 import pandas as pd
 import numpy as np
@@ -29,8 +31,91 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 MASTER_FILE = os.path.join(CURRENT_DIR, "etf_master_data.csv")
 META_FILE = os.path.join(CURRENT_DIR, "etf_master_meta.json")
 
-
 import requests
+
+# ==========================================
+# 중앙 SQLite DB 및 KIS 토큰 연동 헬퍼
+# ==========================================
+def get_db_path():
+    """로컬 및 오라클 서버 환경의 krx_market_cache.db 파일 경로를 탐색하여 반환합니다."""
+    candidates = [
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "00 Bookmarks", "data", "krx_market_cache.db"),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "00 Bookmarks", "data", "krx_market_cache.db"),
+        os.path.join("/home/ubuntu/apps", "data", "krx_market_cache.db"),
+        r"D:\AI Investing\00 Bookmarks\data\krx_market_cache.db"
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return None
+
+def get_db_status():
+    """중앙 SQLite DB 연결 상태 및 최신 수집 일자를 반환합니다."""
+    db_path = get_db_path()
+    if not db_path:
+        return {'connected': False, 'date': None, 'path': None}
+    try:
+        conn = sqlite3.connect(db_path)
+        c = conn.cursor()
+        c.execute("SELECT MAX(date) FROM stock_daily_market;")
+        row = c.fetchone()
+        conn.close()
+        if row and row[0]:
+            d_str = str(row[0])
+            d_fmt = f"{d_str[:4]}-{d_str[4:6]}-{d_str[6:]}" if len(d_str) == 8 else d_str
+            return {'connected': True, 'date': d_fmt, 'path': db_path}
+    except Exception as e:
+        print(f"DB status error: {e}")
+    return {'connected': False, 'date': None, 'path': db_path}
+
+def get_kis_token_status():
+    """로컬 및 오라클 서버의 KIS 공용 토큰(kis_token.json) 유효성 및 만료 일시를 확인합니다."""
+    candidates = [
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "00 API Key", "kis_token.json"),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "00 API Key", "kis_token.json"),
+        os.path.join("/home/ubuntu/apps", "kis_token.json"),
+        r"D:\AI Investing\00 API Key\kis_token.json"
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                with open(p, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                exp = data.get('expires_at')
+                token = data.get('access_token')
+                if token and exp:
+                    now_ts = datetime.datetime.now().timestamp()
+                    if exp > now_ts:
+                        exp_str = datetime.datetime.fromtimestamp(exp).strftime('%Y-%m-%d %H:%M')
+                        return {'available': True, 'expires_at_str': exp_str, 'path': p}
+            except Exception:
+                pass
+    return {'available': False, 'expires_at_str': None, 'path': None}
+
+def fetch_kr_history_naver(code, count=300):
+    """
+    네이버 fchart API를 통해 국내 ETF의 일별 OHLCV 시계열을 수집 (인증/키 불필요, 0.1초 소요).
+    """
+    url = f"https://fchart.stock.naver.com/sise.nhn?symbol={str(code).zfill(6)}&timeframe=day&count={count}&requestType=0"
+    try:
+        r = requests.get(url, timeout=3)
+        root = et.fromstring(r.text)
+        rows = []
+        for item in root.findall('.//item'):
+            data = item.get('data', '').split('|')
+            if len(data) >= 5:
+                d_str = data[0]
+                d_fmt = f"{d_str[:4]}-{d_str[4:6]}-{d_str[6:]}" if len(d_str) == 8 else d_str
+                rows.append({
+                    'Date': pd.to_datetime(d_fmt),
+                    'Close': float(data[4]),
+                    'Volume': float(data[5]) if len(data) > 5 else 0.0
+                })
+        if rows:
+            return pd.DataFrame(rows).set_index('Date').sort_index()
+    except Exception as e:
+        print(f"[fetch_kr_history_naver] {code} 수집 실패: {e}")
+    return pd.DataFrame()
 
 # 한국거래소(KRX) 정규 휴장일 및 법정 공휴일 (2024~2027)
 KRX_HOLIDAYS = {
@@ -391,8 +476,12 @@ def load_etf_history(ticker: str, market: str, months: int = 12):
     # 1. 대상 ETF 주가 수집
     try:
         if is_kr:
-            if fdr is not None:
-                df_hist = fdr.DataReader(ticker, start_date)
+            # 1순위: 네이버 fchart 직결 수집 (0.1초 고속 수집)
+            count_days = int(months * 25 + 30)
+            df_hist = fetch_kr_history_naver(ticker, count=count_days)
+            if df_hist is None or df_hist.empty or len(df_hist) < 2:
+                if fdr is not None:
+                    df_hist = fdr.DataReader(ticker, start_date)
             if df_hist is None or df_hist.empty:
                 # yfinance fallback
                 t_ks = f"{ticker}.KS"
@@ -407,8 +496,11 @@ def load_etf_history(ticker: str, market: str, months: int = 12):
     # 2. 벤치마크 주가 수집
     try:
         if is_kr:
-            if fdr is not None:
-                df_bm = fdr.DataReader(bm_ticker, start_date)
+            count_days = int(months * 25 + 30)
+            df_bm = fetch_kr_history_naver(bm_ticker, count=count_days)
+            if df_bm is None or df_bm.empty or len(df_bm) < 2:
+                if fdr is not None:
+                    df_bm = fdr.DataReader(bm_ticker, start_date)
             if df_bm is None or df_bm.empty:
                 df_bm = yf.download(f"{bm_ticker}.KS", start=start_date, end=end_date, progress=False)
         else:

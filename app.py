@@ -376,6 +376,46 @@ with st.sidebar:
         unsafe_allow_html=True
     )
 
+    # 0) 중앙 SQLite DB 및 KIS 공용 토큰 연동 상태 위젯
+    db_stat = getattr(data_loader, 'get_db_status', lambda: {'connected': False, 'date': None})()
+    kis_stat = getattr(data_loader, 'get_kis_token_status', lambda: {'available': False, 'expires_at_str': None})()
+
+    if db_stat.get('connected'):
+        st.markdown(
+            f"""
+            <div style='background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;'>
+                <div style='display: flex; align-items: center; justify-content: space-between;'>
+                    <span style='font-size: 0.85rem; font-weight: 700; color: #34d399;'>🟢 중앙 캐시 DB 연동</span>
+                    <span style='font-size: 0.75rem; color: #94a3b8;'>일별 마켓 DB</span>
+                </div>
+                <div style='font-size: 0.78rem; color: #cbd5e1; margin-top: 4px;'>
+                    최신 수집: <span style='color: #38bdf8; font-weight: 600;'>{db_stat.get('date', '확인불가')}</span>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+    else:
+        st.markdown(
+            """
+            <div style='background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px;'>
+                <span style='font-size: 0.82rem; font-weight: 600; color: #fbbf24;'>🟡 마스터 파일 캐시 모드</span>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+    if kis_stat.get('available'):
+        st.markdown(
+            f"""
+            <div style='background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 6px 10px; margin-bottom: 14px; font-size: 0.75rem; color: #38bdf8; display: flex; align-items: center; justify-content: space-between;'>
+                <span>🔑 KIS 공용 토큰 연동</span>
+                <span style='color: #94a3b8; font-size: 0.7rem;'>만료 {kis_stat.get('expires_at_str', '')}</span>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
     # 1) 시장 선택 (한국 시장 (KRX) 디폴트, 미국 시장 (US))
     market_options = ["한국 시장 (KRX)", "미국 시장 (US)"]
     if st.session_state.market_selection == "K Market":
@@ -592,7 +632,7 @@ st.markdown(
     f"선택 시장: <span style='color: #f8fafc; font-weight: 700;'>{active_market}</span> &nbsp;|&nbsp; "
     f"선택 배율: <span style='color: #fbbf24; font-weight: 700;'>{active_leverage}</span> &nbsp;|&nbsp; "
     f"통화 단위: <span style='color: #34d399; font-weight: 600;'>{'원화(KRW, ₩)' if is_korean else '달러(USD, $)'}</span> &nbsp;|&nbsp; "
-    f"데이터 출처: <span style='color: #cbd5e1;'>{'네이버 금융 / KRX' if is_korean else 'S&P / NASDAQ / Yahoo Finance'}</span>"
+    f"데이터 출처: <span style='color: #cbd5e1;'>{'네이버 증권' if is_korean else 'S&P / NASDAQ / Yahoo Finance'}</span>"
     f"</div>",
     unsafe_allow_html=True
 )
