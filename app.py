@@ -376,45 +376,34 @@ with st.sidebar:
         unsafe_allow_html=True
     )
 
-    # 0) 중앙 SQLite DB 및 KIS 공용 토큰 연동 상태 위젯
-    db_stat = getattr(data_loader, 'get_db_status', lambda: {'connected': False, 'date': None})()
-    kis_stat = getattr(data_loader, 'get_kis_token_status', lambda: {'available': False, 'expires_at_str': None})()
-
-    if db_stat.get('connected'):
-        st.markdown(
-            f"""
-            <div style='background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;'>
-                <div style='display: flex; align-items: center; justify-content: space-between;'>
-                    <span style='font-size: 0.85rem; font-weight: 700; color: #34d399;'>🟢 중앙 캐시 DB 연동</span>
-                    <span style='font-size: 0.75rem; color: #94a3b8;'>일별 마켓 DB</span>
-                </div>
-                <div style='font-size: 0.78rem; color: #cbd5e1; margin-top: 4px;'>
-                    최신 수집: <span style='color: #38bdf8; font-weight: 600;'>{db_stat.get('date', '확인불가')}</span>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+    # 중앙 SQLite DB 및 KIS 공용 토큰 연동 상태 뱃지
+    db_status = getattr(data_loader, 'get_db_status', lambda: {'connected': False, 'date': None})()
+    kis_status = getattr(data_loader, 'get_kis_token_status', lambda: {'available': False, 'expires_at_str': None})()
+    
+    raw_date = str(db_status.get('latest_date') or db_status.get('date') or '')
+    if len(raw_date) == 8 and raw_date.isdigit():
+        db_date_fmt = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:]}"
     else:
-        st.markdown(
-            """
-            <div style='background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px;'>
-                <span style='font-size: 0.82rem; font-weight: 600; color: #fbbf24;'>🟡 마스터 파일 캐시 모드</span>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+        db_date_fmt = raw_date
+        
+    db_badge_color = "#10b981" if db_status.get('connected') else "#64748b"
+    db_badge_text = "🟢 서버 캐시 DB 연동" if db_status.get('connected') else "⚪ 로컬 캐시 모드"
+    db_date_str = f"| {db_date_fmt}" if db_status.get('connected') and db_date_fmt else ""
+    
+    kis_badge_html = "<div style='font-size: 0.76rem; color: #38bdf8; margin-top: 2px;'>🔑 KIS 공용 토큰 연동 활성</div>" if kis_status.get('available') else ""
 
-    if kis_stat.get('available'):
-        st.markdown(
-            f"""
-            <div style='background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 6px 10px; margin-bottom: 14px; font-size: 0.75rem; color: #38bdf8; display: flex; align-items: center; justify-content: space-between;'>
-                <span>🔑 KIS 공용 토큰 연동</span>
-                <span style='color: #94a3b8; font-size: 0.7rem;'>만료 {kis_stat.get('expires_at_str', '')}</span>
+    st.markdown(
+        f"""
+        <div style='background-color: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; margin-bottom: 14px;'>
+            <div style='font-size: 0.78rem; font-weight: 600; color: {db_badge_color}; display: flex; align-items: center; justify-content: space-between;'>
+                <span>{db_badge_text}</span>
+                <span style='color: #94a3b8; font-size: 0.72rem;'>{db_date_str}</span>
             </div>
-            """,
-            unsafe_allow_html=True
-        )
+            {kis_badge_html}
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
     # 1) 시장 선택 (한국 시장 (KRX) 디폴트, 미국 시장 (US))
     market_options = ["한국 시장 (KRX)", "미국 시장 (US)"]
